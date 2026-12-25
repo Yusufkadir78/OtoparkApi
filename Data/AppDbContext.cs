@@ -17,26 +17,22 @@ public class AppDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
-        // Soft Delete filtreleri
         modelBuilder.Entity<User>().HasQueryFilter(u => u.IsActive);
         modelBuilder.Entity<ParkingZone>().HasQueryFilter(z => z.IsActive);
         modelBuilder.Entity<ParkingSpot>().HasQueryFilter(s => s.IsActive);
         modelBuilder.Entity<Vehicle>().HasQueryFilter(v => v.IsActive);
         modelBuilder.Entity<ParkingSession>().HasQueryFilter(s => s.IsActive);
 
-        // ParkingZone (1) - ParkingSpot (N)
         modelBuilder.Entity<ParkingSpot>()
             .HasOne(s => s.ParkingZone)
             .WithMany(z => z.ParkingSpots)
             .HasForeignKey(s => s.ParkingZoneId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Plaka benzersiz olsun
         modelBuilder.Entity<Vehicle>()
             .HasIndex(v => v.PlateNumber)
             .IsUnique();
 
-        // ParkingSession ilişkileri
         modelBuilder.Entity<ParkingSession>()
             .HasOne(s => s.Vehicle)
             .WithMany(v => v.Sessions)
@@ -54,5 +50,10 @@ public class AppDbContext : DbContext
             .WithMany()
             .HasForeignKey(s => s.ParkingSpotId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ParkingSession>()
+            .HasIndex(s => s.ParkingSpotId)
+            .IsUnique()
+            .HasFilter("[ExitTime] IS NULL");
     }
 }

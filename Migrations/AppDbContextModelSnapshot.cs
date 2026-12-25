@@ -50,7 +50,9 @@ namespace OtoparkApi.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ParkingSpotId");
+                    b.HasIndex("ParkingSpotId")
+                        .IsUnique()
+                        .HasFilter("[ExitTime] IS NULL");
 
                     b.HasIndex("ParkingZoneId");
 

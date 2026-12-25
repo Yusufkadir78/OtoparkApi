@@ -29,7 +29,6 @@ public class ParkingSessionsController : ControllerBase
     private static string NormalizePlate(string plate) =>
         new string(plate.Where(c => !char.IsWhiteSpace(c)).ToArray()).ToUpperInvariant();
 
-    // 1) Parka / spota araç girişi
     [HttpPost("check-in")]
     public async Task<ActionResult<ActiveVehicleSessionDto>> CheckIn(CheckInRequestDto dto)
     {
@@ -94,8 +93,17 @@ public class ParkingSessionsController : ControllerBase
         };
 
         _context.ParkingSessions.Add(session);
-        await _context.SaveChangesAsync();
-        await tx.CommitAsync();
+
+        try
+        {
+            await _context.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
+        catch (DbUpdateException)
+        {
+            await tx.RollbackAsync();
+            return Conflict("Bu park yeri az önce başka bir araç tarafından alındı.");
+        }
 
         await _cache.RemoveAsync(AvailableSpotsCacheKey);
         await _cache.RemoveAsync(ActiveSessionsCacheKey);
@@ -112,7 +120,6 @@ public class ParkingSessionsController : ControllerBase
         ));
     }
 
-    // 2) Araç çıkışı
     [HttpPost("check-out")]
     public async Task<IActionResult> CheckOut(CheckOutRequestDto dto)
     {
@@ -150,7 +157,6 @@ public class ParkingSessionsController : ControllerBase
         });
     }
 
-    // 3) Şu an içeride hangi araç var? (Redis Cache-Aside)
     [HttpGet("active")]
     public async Task<IActionResult> GetActiveVehicles()
     {
@@ -185,7 +191,6 @@ public class ParkingSessionsController : ControllerBase
         return Ok(new { source = "SQL Server", data = activeList });
     }
 
-    // 4) Bu spota hangi araç geliyor / duruyor?
     [HttpGet("spot/{spotId:int}/current")]
     public async Task<ActionResult<ActiveVehicleSessionDto>> GetCurrentVehicleInSpot(int spotId)
     {
