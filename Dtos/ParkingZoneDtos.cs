@@ -1,18 +1,19 @@
-﻿namespace OtoparkApi.Dtos
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace OtoparkApi.Dtos;
+
+public class ParkingZoneInsertDto
 {
-    public class ParkingZoneInsertDto
-    {
-        public string ZoneName { get; set; } = string.Empty;
-    }
+    [Required] public string ZoneName { get; set; } = string.Empty;
+}
 
-    public class ParkingZoneUpdateDto
-    {
-        public string ZoneName { get; set; } = string.Empty;
-    }
+public class ParkingZoneUpdateDto
+{
+    [Required] public string ZoneName { get; set; } = string.Empty;
+}
 
-    public class ParkingZoneGetDto
-    {
-        public int Id { get; set; }
-        public string ZoneName { get; set; } = string.Empty;
-    }
+public class ParkingZoneGetDto
+{
+    public int Id { get; set; }
+    public string ZoneName { get; set; } = string.Empty;
 }

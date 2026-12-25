@@ -1,20 +1,35 @@
-﻿namespace OtoparkApi.DTOs;
+﻿using System.ComponentModel.DataAnnotations;
 
-public record CheckInRequestDto(
-    string PlateNumber,
-    int ParkingZoneId,
-    int? ParkingSpotId // Boş bırakılırsa bölgedeki ilk boş aktif spot seçilebilir
-);
+namespace OtoparkApi.Dtos;
 
-public record CheckOutRequestDto(string PlateNumber);
+// Araç girişi
+public class ParkingSessionInsertDto
+{
+    [Required] public string PlateNumber { get; set; } = string.Empty;
+    public int ParkingZoneId { get; set; }
+    public int? ParkingSpotId { get; set; } // boşsa sistem ilk boş yeri seçer
+}
 
-public record ActiveVehicleSessionDto(
-    int SessionId,
-    int VehicleId,
-    string PlateNumber,
-    int ParkingZoneId,
-    string ZoneName,
-    int ParkingSpotId,
-    string SpotCode,
-    DateTime EntryTime
-);
+// İçerideki aracı başka yere alma
+public class ParkingSessionUpdateDto
+{
+    public int ParkingSpotId { get; set; }
+}
+
+public class CheckOutDto
+{
+    [Required] public string PlateNumber { get; set; } = string.Empty;
+}
+
+public class ParkingSessionGetDto
+{
+    public int Id { get; set; }
+    public int VehicleId { get; set; }
+    public string PlateNumber { get; set; } = string.Empty;
+    public int ParkingZoneId { get; set; }
+    public string ZoneName { get; set; } = string.Empty;
+    public int ParkingSpotId { get; set; }
+    public string SpotCode { get; set; } = string.Empty;
+    public DateTime EntryTime { get; set; }
+    public DateTime? ExitTime { get; set; }
+}

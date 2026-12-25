@@ -1,23 +1,20 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using System.Linq.Expressions;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 using OtoparkApi.Data;
 using OtoparkApi.Dtos;
-using OtoparkApi.DTOs;
 using OtoparkApi.Models;
-using System.Text.Json;
 
 namespace OtoparkApi.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
+[Authorize(Roles = "Admin")]
 public class ParkingSpotsController : ControllerBase
 {
-    private const string CacheKey = "parking:available_spots";
-    private const string ActiveSessionsCacheKey = "parking:active_sessions";
-
     private readonly AppDbContext _context;
     private readonly IDistributedCache _cache;
 
@@ -27,109 +24,126 @@ public class ParkingSpotsController : ControllerBase
         _cache = cache;
     }
 
+    // Entity -> GetDto dönüşümü tek yerde
+    private static readonly Expression<Func<ParkingSpot, ParkingSpotGetDto>> ToDto = s => new ParkingSpotGetDto
+    {
+        Id = s.Id,
+        SpotCode = s.SpotCode,
+        IsOccupied = s.IsOccupied,
+        ParkingZoneId = s.ParkingZoneId,
+        ZoneName = s.ParkingZone!.ZoneName
+    };
+
+    [AllowAnonymous]
     [HttpGet]
     public async Task<ActionResult<List<ParkingSpotGetDto>>> GetAll()
     {
-        var spots = await _context.ParkingSpots
-            .Include(s => s.ParkingZone)
-            .OrderBy(s => s.Id)
-            .Select(s => new ParkingSpotGetDto(
-                s.Id,
-                s.SpotCode,
-                s.IsOccupied,
-                s.ParkingZoneId,
-                s.ParkingZone.ZoneName
-            ))
-            .ToListAsync();
-
-        return Ok(spots);
+        return Ok(await _context.ParkingSpots.OrderBy(s => s.Id).Select(ToDto).ToListAsync());
     }
 
+    // Katlardaki anlık boş yerler (Redis). İstenirse ?zoneId=1 ile tek kat
+    [AllowAnonymous]
     [HttpGet("available")]
-    public async Task<IActionResult> GetAvailable()
+    public async Task<IActionResult> GetAvailable([FromQuery] int? zoneId)
     {
-        var cached = await _cache.GetStringAsync(CacheKey);
+        var source = "Redis Cache";
+        List<ParkingSpotGetDto> spots;
+
+        var cached = await _cache.GetStringAsync(CacheKeys.AvailableSpots);
         if (cached is not null)
         {
-            var cachedList = JsonSerializer.Deserialize<List<ParkingSpotGetDto>>(cached);
-            return Ok(new { source = "Redis Cache", data = cachedList });
+            spots = JsonSerializer.Deserialize<List<ParkingSpotGetDto>>(cached)!;
+        }
+        else
+        {
+            source = "SQL Server";
+            spots = await _context.ParkingSpots
+                .Where(s => !s.IsOccupied)
+                .OrderBy(s => s.ParkingZoneId).ThenBy(s => s.Id)
+                .Select(ToDto)
+                .ToListAsync();
+
+            await _cache.SetStringAsync(
+                CacheKeys.AvailableSpots,
+                JsonSerializer.Serialize(spots),
+                new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5) });
         }
 
-        var available = await _context.ParkingSpots
-            .Include(s => s.ParkingZone)
-            .Where(s => !s.IsOccupied)
-            .OrderBy(s => s.Id)
-            .Select(s => new ParkingSpotGetDto(
-                s.Id,
-                s.SpotCode,
-                s.IsOccupied,
-                s.ParkingZoneId,
-                s.ParkingZone.ZoneName
-            ))
-            .ToListAsync();
+        if (zoneId is not null)
+            spots = spots.Where(s => s.ParkingZoneId == zoneId).ToList();
 
-        await _cache.SetStringAsync(
-            CacheKey,
-            JsonSerializer.Serialize(available),
-            new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(60) }
-        );
-
-        return Ok(new { source = "SQL Server", data = available });
+        return Ok(new { source, data = spots });
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<ParkingSpotGetDto>> Create(ParkingSpotInsertDto dto)
     {
         var zone = await _context.ParkingZones.FirstOrDefaultAsync(z => z.Id == dto.ParkingZoneId);
         if (zone is null)
-            return BadRequest("Geçerli bir otopark bölgesi bulunamadı.");
+            return BadRequest("Geçerli bir kat/bölge bulunamadı.");
 
-        var spot = new ParkingSpot
-        {
-            SpotCode = dto.SpotCode.Trim().ToUpperInvariant(),
-            ParkingZoneId = dto.ParkingZoneId,
-            IsOccupied = false,
-            IsActive = true
-        };
+        var code = dto.SpotCode.Trim().ToUpperInvariant();
+        if (await _context.ParkingSpots.AnyAsync(s => s.ParkingZoneId == zone.Id && s.SpotCode == code))
+            return Conflict("Bu bölgede aynı kodlu park yeri var.");
 
+        var spot = new ParkingSpot { SpotCode = code, ParkingZoneId = zone.Id };
         _context.ParkingSpots.Add(spot);
         await _context.SaveChangesAsync();
+        await ClearCache();
 
-        await _cache.RemoveAsync(CacheKey);
-        await _cache.RemoveAsync(ActiveSessionsCacheKey);
-
-        return Ok(new ParkingSpotGetDto(spot.Id, spot.SpotCode, spot.IsOccupied, zone.Id, zone.ZoneName));
+        return Ok(new ParkingSpotGetDto
+        {
+            Id = spot.Id,
+            SpotCode = spot.SpotCode,
+            IsOccupied = spot.IsOccupied,
+            ParkingZoneId = zone.Id,
+            ZoneName = zone.ZoneName
+        });
     }
 
-    [HttpPut("{id:int}/toggle-occupied")]
-    [Authorize(Roles = "Admin")]
-    public async Task<ActionResult<ParkingSpotGetDto>> ToggleOccupied(int id)
+    [HttpPut("{id:int}")]
+    public async Task<IActionResult> Update(int id, ParkingSpotUpdateDto dto)
     {
-        var spot = await _context.ParkingSpots
-            .Include(s => s.ParkingZone)
-            .FirstOrDefaultAsync(s => s.Id == id);
-
+        var spot = await _context.ParkingSpots.FirstOrDefaultAsync(s => s.Id == id);
         if (spot is null)
             return NotFound("Park yeri bulunamadı.");
 
+        if (!await _context.ParkingZones.AnyAsync(z => z.Id == dto.ParkingZoneId))
+            return BadRequest("Geçerli bir kat/bölge bulunamadı.");
+
+        if (spot.IsOccupied && spot.ParkingZoneId != dto.ParkingZoneId)
+            return Conflict("Dolu park yeri başka bölgeye taşınamaz.");
+
+        var code = dto.SpotCode.Trim().ToUpperInvariant();
+        if (await _context.ParkingSpots.AnyAsync(s => s.Id != id && s.ParkingZoneId == dto.ParkingZoneId && s.SpotCode == code))
+            return Conflict("Bu bölgede aynı kodlu park yeri var.");
+
+        spot.SpotCode = code;
+        spot.ParkingZoneId = dto.ParkingZoneId;
+        await _context.SaveChangesAsync();
+        await ClearCache();
+        return Ok("Park yeri güncellendi.");
+    }
+
+    // Özel işlem: park yerini dolu/boş yapma
+    [HttpPut("{id:int}/toggle-occupied")]
+    public async Task<IActionResult> ToggleOccupied(int id)
+    {
+        var spot = await _context.ParkingSpots.FirstOrDefaultAsync(s => s.Id == id);
+        if (spot is null)
+            return NotFound("Park yeri bulunamadı.");
+
+        // Kayıtlı araç varken elle boşaltılırsa veriler tutarsız olur
+        if (await _context.ParkingSessions.AnyAsync(s => s.ParkingSpotId == id && s.ExitTime == null))
+            return Conflict("Bu yerde kayıtlı araç var. Çıkış için check-out kullanın.");
+
         spot.IsOccupied = !spot.IsOccupied;
         await _context.SaveChangesAsync();
-
-        await _cache.RemoveAsync(CacheKey);
-        await _cache.RemoveAsync(ActiveSessionsCacheKey);
-
-        return Ok(new ParkingSpotGetDto(
-            spot.Id,
-            spot.SpotCode,
-            spot.IsOccupied,
-            spot.ParkingZoneId,
-            spot.ParkingZone.ZoneName
-        ));
+        await ClearCache();
+        return Ok(new { spot.Id, spot.SpotCode, spot.IsOccupied });
     }
 
     [HttpDelete("{id:int}")]
-    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Delete(int id)
     {
         var spot = await _context.ParkingSpots.FirstOrDefaultAsync(s => s.Id == id);
@@ -139,30 +153,15 @@ public class ParkingSpotsController : ControllerBase
         if (spot.IsOccupied)
             return Conflict("Dolu park yeri silinemez.");
 
-        spot.IsActive = false;
+        spot.IsActive = false; // Soft delete
         await _context.SaveChangesAsync();
-
-        await _cache.RemoveAsync(CacheKey);
-        await _cache.RemoveAsync(ActiveSessionsCacheKey);
-
-        return NoContent();
+        await ClearCache();
+        return Ok("Park yeri silindi (Soft Delete).");
     }
-}
 
-public class ParkingSpotGetDto
-{
-    public ParkingSpotGetDto(int id, string spotCode, bool isOccupied, int parkingZoneId, string zoneName)
+    private async Task ClearCache()
     {
-        Id = id;
-        SpotCode = spotCode;
-        IsOccupied = isOccupied;
-        ParkingZoneId = parkingZoneId;
-        ZoneName = zoneName;
+        await _cache.RemoveAsync(CacheKeys.AvailableSpots);
+        await _cache.RemoveAsync(CacheKeys.ActiveSessions);
     }
-
-    public int Id { get; set; }
-    public string SpotCode { get; set; } = string.Empty;
-    public bool IsOccupied { get; set; }
-    public int ParkingZoneId { get; set; }
-    public string ZoneName { get; set; } = string.Empty;
 }
