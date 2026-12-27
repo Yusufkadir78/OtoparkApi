@@ -1,6 +1,109 @@
 @OtoparkApi_HostAddress = http://localhost:5017
+@token = BURAYA_JWT_TOKEN_YAPISTIRIN
 
-GET {{OtoparkApi_HostAddress}}/weatherforecast/
+### 1. Katlar / Bölgeler - Doluluk Özeti + Redis Cache (Public)
+GET {{OtoparkApi_HostAddress}}/api/ParkingZones
 Accept: application/json
 
-###
+### 2. Tüm Park Yerleri (Public)
+GET {{OtoparkApi_HostAddress}}/api/ParkingSpots
+Accept: application/json
+
+### 3. Boş Park Yerleri - Redis Cache (Public)
+GET {{OtoparkApi_HostAddress}}/api/ParkingSpots/available
+Accept: application/json
+
+### 4. Kayıt Ol (SignUp)
+POST {{OtoparkApi_HostAddress}}/api/Auth/signup
+Content-Type: application/json
+
+{
+  "name": "Örnek Kullanıcı",
+  "email": "ornek@araba.com",
+  "password": "Password123!"
+}
+
+### 5. Giriş Yap (JWT Token Al)
+POST {{OtoparkApi_HostAddress}}/api/Auth/login
+Content-Type: application/json
+
+{
+  "email": "yky@araba.com",
+  "password": "sifreniz"
+}
+
+### 6. Şifre Değiştir (PUT - Auth)
+PUT {{OtoparkApi_HostAddress}}/api/Auth/change-password
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "currentPassword": "Password123!",
+  "newPassword": "NewPassword123!"
+}
+
+### 7. Kullanıcı Rolü Değiştir (PUT - Admin)
+PUT {{OtoparkApi_HostAddress}}/api/Users/3/role
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "role": "Admin"
+}
+
+### 8. Park Yeri Durumunu Açıkça Belirle (PUT - Admin, Idempotent)
+PUT {{OtoparkApi_HostAddress}}/api/ParkingSpots/1/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "isOccupied": true
+}
+
+### 9. Park Yeri Durumunu Tersine Çevir (PUT - Admin)
+PUT {{OtoparkApi_HostAddress}}/api/ParkingSpots/1/toggle-occupied
+Authorization: Bearer {{token}}
+
+### 10. Araç Sahibini Değiştir (PUT - Admin)
+PUT {{OtoparkApi_HostAddress}}/api/Vehicles/1/owner
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "ownerUserId": 1
+}
+
+### 11. Araç Çıkışı - Plaka ile (PUT - Auth)
+PUT {{OtoparkApi_HostAddress}}/api/ParkingSessions/check-out
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "plateNumber": "06BH2604"
+}
+
+### 12. Araç Çıkışı - Oturum ID ile (PUT - Auth)
+PUT {{OtoparkApi_HostAddress}}/api/ParkingSessions/1/check-out
+Authorization: Bearer {{token}}
+
+### 13. İçerideki Aracı Başka Park Yerine Taşı (PUT - Admin)
+PUT {{OtoparkApi_HostAddress}}/api/ParkingSessions/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "parkingSpotId": 2
+}
+
+### 14. Abonelik Uzat / Yenile (PUT - Admin)
+PUT {{OtoparkApi_HostAddress}}/api/Subscriptions/1/renew
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "additionalMonths": 3
+}
+
+### 15. Abonelik İptal Et / Sonlandır (PUT - Admin)
+PUT {{OtoparkApi_HostAddress}}/api/Subscriptions/1/cancel
+Authorization: Bearer {{token}}

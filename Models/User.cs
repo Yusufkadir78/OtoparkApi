@@ -10,5 +10,7 @@
         public string Role { get; set; } = "User";
 
         public bool IsActive { get; set; } = true;
+
+        public ICollection<Subscription> Subscriptions { get; set; } = new List<Subscription>();
     }
 }

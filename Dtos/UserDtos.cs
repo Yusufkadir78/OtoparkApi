@@ -4,7 +4,14 @@ namespace OtoparkApi.Dtos;
 
 public class UserUpdateDto
 {
-    [Required] public string Name { get; set; } = string.Empty;
+    [Required, StringLength(100, MinimumLength = 2)] public string Name { get; set; } = string.Empty;
+    [Required, RegularExpression("^(Admin|User)$", ErrorMessage = "Rol Admin veya User olmalı.")]
+    public string Role { get; set; } = "User";
+}
+
+// Sadece rol değiştirmek için özel PUT DTO'su
+public class UserRoleUpdateDto
+{
     [Required, RegularExpression("^(Admin|User)$", ErrorMessage = "Rol Admin veya User olmalı.")]
     public string Role { get; set; } = "User";
 }

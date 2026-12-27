@@ -109,6 +109,46 @@ namespace OtoparkApi.Migrations
                     b.ToTable("ParkingZones");
                 });
 
+            modelBuilder.Entity("OtoparkApi.Models.Subscription", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("EndDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("MonthlyFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("PlanName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("VehicleId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("VehicleId");
+
+                    b.ToTable("Subscriptions");
+                });
+
             modelBuilder.Entity("OtoparkApi.Models.User", b =>
                 {
                     b.Property<int>("Id")
@@ -214,6 +254,25 @@ namespace OtoparkApi.Migrations
                     b.Navigation("ParkingZone");
                 });
 
+            modelBuilder.Entity("OtoparkApi.Models.Subscription", b =>
+                {
+                    b.HasOne("OtoparkApi.Models.User", "User")
+                        .WithMany("Subscriptions")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OtoparkApi.Models.Vehicle", "Vehicle")
+                        .WithMany("Subscriptions")
+                        .HasForeignKey("VehicleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+
+                    b.Navigation("Vehicle");
+                });
+
             modelBuilder.Entity("OtoparkApi.Models.Vehicle", b =>
                 {
                     b.HasOne("OtoparkApi.Models.User", "OwnerUser")
@@ -228,9 +287,16 @@ namespace OtoparkApi.Migrations
                     b.Navigation("ParkingSpots");
                 });
 
+            modelBuilder.Entity("OtoparkApi.Models.User", b =>
+                {
+                    b.Navigation("Subscriptions");
+                });
+
             modelBuilder.Entity("OtoparkApi.Models.Vehicle", b =>
                 {
                     b.Navigation("Sessions");
+
+                    b.Navigation("Subscriptions");
                 });
 #pragma warning restore 612, 618
         }

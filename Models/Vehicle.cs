@@ -10,4 +10,5 @@ public class Vehicle
     public bool IsActive { get; set; } = true;
 
     public ICollection<ParkingSession> Sessions { get; set; } = new List<ParkingSession>();
+    public ICollection<Subscription> Subscriptions { get; set; } = new List<Subscription>();
 }

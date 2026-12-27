@@ -12,6 +12,7 @@ public class AppDbContext : DbContext
     public DbSet<ParkingSpot> ParkingSpots => Set<ParkingSpot>();
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
     public DbSet<ParkingSession> ParkingSessions => Set<ParkingSession>();
+    public DbSet<Subscription> Subscriptions => Set<Subscription>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -22,6 +23,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ParkingSpot>().HasQueryFilter(s => s.IsActive);
         modelBuilder.Entity<Vehicle>().HasQueryFilter(v => v.IsActive);
         modelBuilder.Entity<ParkingSession>().HasQueryFilter(s => s.IsActive);
+        modelBuilder.Entity<Subscription>().HasQueryFilter(s => s.IsActive);
 
         modelBuilder.Entity<ParkingSpot>()
             .HasOne(s => s.ParkingZone)
@@ -55,5 +57,21 @@ public class AppDbContext : DbContext
             .HasIndex(s => s.ParkingSpotId)
             .IsUnique()
             .HasFilter("[ExitTime] IS NULL");
+
+        modelBuilder.Entity<Subscription>()
+            .Property(s => s.MonthlyFee)
+            .HasPrecision(18, 2);
+
+        modelBuilder.Entity<Subscription>()
+            .HasOne(s => s.User)
+            .WithMany(u => u.Subscriptions)
+            .HasForeignKey(s => s.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Subscription>()
+            .HasOne(s => s.Vehicle)
+            .WithMany(v => v.Subscriptions)
+            .HasForeignKey(s => s.VehicleId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

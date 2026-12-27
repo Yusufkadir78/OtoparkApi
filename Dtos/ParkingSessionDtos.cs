@@ -5,20 +5,23 @@ namespace OtoparkApi.Dtos;
 // Araç girişi
 public class ParkingSessionInsertDto
 {
-    [Required] public string PlateNumber { get; set; } = string.Empty;
+    [Required, StringLength(20)] public string PlateNumber { get; set; } = string.Empty;
+    [Range(1, int.MaxValue, ErrorMessage = "Geçerli bir kat/bölge ID girin.")]
     public int ParkingZoneId { get; set; }
+    [Range(1, int.MaxValue, ErrorMessage = "Geçerli bir park yeri ID girin.")]
     public int? ParkingSpotId { get; set; } // boşsa sistem ilk boş yeri seçer
 }
 
-// İçerideki aracı başka yere alma
+// Özel PUT: İçerideki aracı başka park yerine taşıma
 public class ParkingSessionUpdateDto
 {
+    [Range(1, int.MaxValue, ErrorMessage = "Geçerli bir park yeri ID girin.")]
     public int ParkingSpotId { get; set; }
 }
 
 public class CheckOutDto
 {
-    [Required] public string PlateNumber { get; set; } = string.Empty;
+    [Required, StringLength(20)] public string PlateNumber { get; set; } = string.Empty;
 }
 
 public class ParkingSessionGetDto
@@ -32,4 +35,7 @@ public class ParkingSessionGetDto
     public string SpotCode { get; set; } = string.Empty;
     public DateTime EntryTime { get; set; }
     public DateTime? ExitTime { get; set; }
+    public bool HasActiveSubscription { get; set; }
+    public int DurationMinutes { get; set; }
+    public decimal EstimatedFee { get; set; }
 }
